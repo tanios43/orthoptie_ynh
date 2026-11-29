@@ -1952,7 +1952,7 @@
    "obs_defaut": "La fluence est la capacité à lire avec aisance, rapidement, sans erreurs et avec une intonation adaptée.\r\nTexte : Monsieur Petit / Le géant égoïste / Le pollueur  \r\nMoyenne / écart type : \r\nScore faible (p15) :\r\nScore très faible :\r\n\r\nScore patient :  mots correctement lus en 1 minute.",
    "avec_observations": true,
    "categorie": "neuro",
-   "nb_colonnes": 2,
+   "nb_colonnes": 1,
    "champs": [
     {
      "name": "pieces_jointes",
@@ -2480,6 +2480,16 @@
     }
    ],
    "fichiers": []
+  }
+ ],
+ "categories": [
+  {
+   "key": "neuro",
+   "label": "Neurovisuel",
+   "bg": "#fefb9f",
+   "color": "#7c7b50",
+   "icon": "ti-brain",
+   "ordre": 99
   }
  ]
 }
