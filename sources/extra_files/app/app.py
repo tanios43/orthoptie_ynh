@@ -4376,32 +4376,29 @@ def admin_nettoyage_fichiers():
 @login_required
 @admin_required
 def admin_categories():
-    cats_builtin = {k: v for k, v in CATEGORIES_BUILTIN.items() if k}
-    cats_custom = CategorieSection.query.order_by(CategorieSection.ordre).all()
-    return render_template('admin/categories.html',
-                           cats_builtin=cats_builtin,
-                           cats_custom=cats_custom)
+    # Les catégories se gèrent désormais sur la page Sections
+    return redirect(url_for('admin_sections') + '#categories')
 
 
 @app.route('/admin/categories/creer', methods=['POST'])
 @login_required
 @admin_required
 def admin_categorie_creer():
-    key   = request.form.get('key', '').strip().lower().replace(' ', '_')
     label = request.form.get('label', '').strip()
+    key   = request.form.get('key', '').strip().lower().replace(' ', '_') or slugify(label)
     bg    = request.form.get('bg', '#F1EFE8').strip()
     color = request.form.get('color', '#444441').strip()
     icon  = request.form.get('icon', 'ti-layout-grid').strip()
     if not key or not label:
-        flash('Clé et libellé requis.', 'danger')
-        return redirect(url_for('admin_categories'))
+        flash('Nom de la catégorie requis.', 'danger')
+        return redirect(url_for('admin_sections') + '#categories')
     if CategorieSection.query.filter_by(key=key).first() or key in CATEGORIES_BUILTIN:
-        flash(f'La clé « {key} » existe déjà.', 'danger')
-        return redirect(url_for('admin_categories'))
+        flash(f'Une catégorie « {key} » existe déjà.', 'danger')
+        return redirect(url_for('admin_sections') + '#categories')
     c = CategorieSection(key=key, label=label, bg=bg, color=color, icon=icon)
     db.session.add(c); db.session.commit()
     flash(f'Catégorie « {label} » créée.', 'success')
-    return redirect(url_for('admin_categories'))
+    return redirect(url_for('admin_sections') + '#categories')
 
 
 @app.route('/admin/categories/<int:cat_id>/modifier', methods=['POST'])
@@ -4415,7 +4412,7 @@ def admin_categorie_modifier(cat_id):
     c.icon  = request.form.get('icon', c.icon).strip()
     db.session.commit()
     flash('Catégorie mise à jour.', 'success')
-    return redirect(url_for('admin_categories'))
+    return redirect(url_for('admin_sections') + '#categories')
 
 
 @app.route('/admin/categories/<int:cat_id>/supprimer', methods=['POST'])
@@ -4428,7 +4425,7 @@ def admin_categorie_supprimer(cat_id):
     SectionDef.query.filter_by(categorie=c.key).update({'categorie': ''})
     db.session.delete(c); db.session.commit()
     flash(f'Catégorie « {label} » supprimée.', 'success')
-    return redirect(url_for('admin_categories'))
+    return redirect(url_for('admin_sections') + '#categories')
 
 
 @app.route('/admin/configuration', methods=['GET', 'POST'])
@@ -5766,7 +5763,10 @@ def admin_sections_exporter():
                 'titre':        f.titre or '',
                 'ordre':        f.ordre
             } for f in s.fichiers]
-        } for s in sections]
+        } for s in sections],
+        'categories': [{'key': c.key, 'label': c.label, 'bg': c.bg, 'color': c.color,
+                        'icon': c.icon, 'ordre': c.ordre}
+                       for c in CategorieSection.query.order_by(CategorieSection.ordre).all()],
     }
 
     # Créer un ZIP avec le JSON + les fichiers ressources
@@ -5823,6 +5823,7 @@ def admin_sections_importer():
         ignorees   = 0
         section_def_dir = os.path.join(app.config['UPLOAD_FOLDER'], 'section_def')
         os.makedirs(section_def_dir, exist_ok=True)
+        _importer_categories(data.get('categories', []), remplacer=(mode == 'remplacer'))
 
         for s_data in data.get('sections', []):
             type_key = s_data.get('type_key', '').strip()
@@ -5939,7 +5940,37 @@ def admin_sections_importer():
 def admin_sections():
     sections = SectionDef.query.order_by(SectionDef.ordre).all()
     praticiens = Praticien.query.filter_by(actif=True).order_by(Praticien.nom).all()
-    return render_template('admin/sections.html', sections=sections, praticiens=praticiens)
+    toutes = get_categories()
+    cats = [dict(key=k, builtin=True, **v) for k, v in CATEGORIES_BUILTIN.items() if k]
+    cats += [dict(key=c.key, label=c.label, bg=c.bg, color=c.color, icon=c.icon, builtin=False, id=c.id)
+             for c in CategorieSection.query.order_by(CategorieSection.ordre, CategorieSection.label).all()]
+    # Catégorie effective (choisie, sinon catégorie native de la section) et catégorie native
+    natif = {s.id: BUILTIN_CATEGORIES.get(s.type_key, '') for s in sections}
+    effective = {s.id: (s.categorie if s.categorie in toutes else '') or natif[s.id] for s in sections}
+    from collections import Counter
+    nb = Counter(effective.values())
+    for c in cats:
+        c['n'] = nb.get(c['key'], 0)
+    return render_template('admin/sections.html', sections=sections, praticiens=praticiens,
+                           cats=cats, effective=effective, natif=natif, nb_sans=nb.get('', 0))
+
+
+@app.route('/admin/section/<int:section_id>/categorie', methods=['POST'])
+@login_required
+@admin_required
+def admin_section_categorie(section_id):
+    """Change la catégorie d'une section depuis la liste (AJAX)."""
+    s = SectionDef.query.get_or_404(section_id)
+    key = (request.form.get('categorie') or '').strip()
+    toutes = get_categories()
+    if key and key not in toutes:
+        return jsonify({'ok': False, 'error': 'Catégorie inconnue'}), 400
+    s.categorie = key
+    db.session.commit()
+    eff = key or BUILTIN_CATEGORIES.get(s.type_key, '')
+    st = toutes.get(eff, CATEGORIES_BUILTIN[''])
+    return jsonify({'ok': True, 'effective': eff, 'bg': st['bg'], 'color': st['color'],
+                    'icon': st['icon'], 'label': st.get('label', '') if eff else ''})
 
 
 @app.route('/admin/section/nouvelle', methods=['POST'])
@@ -6395,6 +6426,30 @@ SECTIONS_DEFAUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '
 SECTIONS_NATIVES_REQUISES = ('courrier', 'prescription')
 
 
+def _importer_categories(categories, remplacer=False):
+    """Crée les catégories personnalisées absentes ; les met à jour si remplacer=True.
+    Les catégories intégrées (CATEGORIES_BUILTIN) ne sont jamais touchées."""
+    n = 0
+    for c in categories or []:
+        key = (c.get('key') or '').strip()
+        if not key or key in CATEGORIES_BUILTIN:
+            continue
+        cat = CategorieSection.query.filter_by(key=key).first()
+        if cat and not remplacer:
+            continue
+        if not cat:
+            cat = CategorieSection(key=key)
+            db.session.add(cat)
+        cat.label = c.get('label') or key
+        cat.bg    = c.get('bg') or '#F1EFE8'
+        cat.color = c.get('color') or '#444441'
+        cat.icon  = c.get('icon') or 'ti-layout-grid'
+        cat.ordre = c.get('ordre', 99)
+        n += 1
+    db.session.commit()
+    return n
+
+
 def installer_sections_defaut(types=None):
     """Crée les sections du modèle sections_defaut/sections_def.json absentes de la base.
 
@@ -6410,6 +6465,7 @@ def installer_sections_defaut(types=None):
         return []
     with open(chemin, encoding='utf-8') as f:
         data = json.load(f)
+    _importer_categories(data.get('categories', []))     # catégories perso manquantes
     existants = {s.type_key for s in SectionDef.query.all()}
     dossier_fichiers = os.path.join(app.config['UPLOAD_FOLDER'], 'section_def')
     crees = []

@@ -690,10 +690,6 @@
        class="nav-item {% if request.endpoint == 'admin_journal' %}active{% endif %}">
       <span class="icon">🔒</span><span class="nav-label"> Journal RGPD</span>
     </a>
-    <a href="{{ url_for('admin_categories') }}" data-label="Catégories"
-       class="nav-item {% if request.endpoint in ['admin_categories','admin_categorie_creer','admin_categorie_modifier','admin_categorie_supprimer'] %}active{% endif %}">
-      <span class="icon">🎨</span><span class="nav-label"> Catégories</span>
-    </a>
     {% endif %}
   </nav>
 

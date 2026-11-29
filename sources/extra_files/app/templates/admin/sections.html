@@ -64,33 +64,52 @@
     </div>
   </div>
 
-  {# Liste des sections #}
-  <div class="card">
+  {# Liste des sections, avec la gestion des catégories #}
+  <div class="card" id="categories">
     <div class="card-header">
       <h2>Sections disponibles</h2>
       <span class="badge badge-gray">{{ sections|length }}</span>
       <span class="text-sm text-muted" style="margin-left:auto;">Glissez pour réordonner</span>
     </div>
 
+    {# ── Bandeau des catégories ── #}
+    <div class="cat-band">
+      <div class="cat-band-title">Catégories · cliquer pour modifier</div>
+      {% for c in cats %}
+      <button type="button" class="cat-chip" data-key="{{ c.key }}"
+              style="background:{{ c.bg }};color:{{ c.color }};"
+              title="{{ 'Catégorie intégrée (couleurs fixes)' if c.builtin else 'Modifier la catégorie' }}">
+        <i class="ti {{ c.icon }}"></i>{{ c.label }}
+        <span class="n" data-count="{{ c.key }}">{{ c.n }}</span>
+        {% if c.builtin %}<span class="lock">🔒</span>{% endif %}
+      </button>
+      {% endfor %}
+      <span class="cat-chip none" title="Sections sans catégorie">Sans catégorie
+        <span class="n" data-count="">{{ nb_sans }}</span></span>
+      <button type="button" class="cat-chip add" data-new="1">＋ Nouvelle catégorie</button>
+    </div>
+
     <div id="sections-list" style="padding:8px;">
       {% for s in sections %}
       {% set col = section_style(s.type_key, s.categorie or '') %}
-      <div class="section-row" data-id="{{ s.id }}"
+      {% set eff = effective[s.id] %}
+      {% set cat_eff = cats | selectattr('key', 'equalto', eff) | first | default(None) %}
+      <div class="section-row" data-id="{{ s.id }}" data-natif="{{ natif[s.id] }}"
            style="display:flex;align-items:center;gap:10px;
                   padding:8px 12px;border-radius:8px;margin-bottom:4px;
                   background:{{ col.bg }};border:0.5px solid {{ col.color }}22;
-                  cursor:grab;">
-        <span style="color:{{ col.color }};font-size:14px;cursor:grab;opacity:.6;">⠿</span>
-        <i class="ti {{ col.icon }}" style="font-size:14px;color:{{ col.color }};opacity:.7;flex-shrink:0;"></i>
-        <div style="flex:1;">
-          <span style="font-size:14px;font-weight:500;color:{{ col.color }};">{{ s.label }}</span>
+                  cursor:grab;--c:{{ col.color }};">
+        <span class="c-txt" style="color:{{ col.color }};font-size:14px;cursor:grab;opacity:.6;">⠿</span>
+        <i class="ti {{ col.icon }} c-txt c-icon" style="font-size:14px;color:{{ col.color }};opacity:.7;flex-shrink:0;"></i>
+        <div style="flex:1;min-width:0;">
+          <span class="c-txt" style="font-size:14px;font-weight:500;color:{{ col.color }};">{{ s.label }}</span>
           {% if s.builtin %}
-            <span style="margin-left:6px;font-size:10px;background:rgba(0,0,0,.08);
+            <span class="c-txt" style="margin-left:6px;font-size:10px;background:rgba(0,0,0,.08);
                          color:{{ col.color }};border-radius:4px;padding:1px 5px;">native</span>
           {% endif %}
           {% if s.praticien_id %}
             {% set p = praticiens | selectattr('id', 'equalto', s.praticien_id) | first | default(None) %}
-            <span style="margin-left:6px;font-size:10px;background:rgba(0,0,0,.08);
+            <span class="c-txt" style="margin-left:6px;font-size:10px;background:rgba(0,0,0,.08);
                          color:{{ col.color }};border-radius:4px;padding:1px 5px;">
               👤 {{ p.nom ~ ' ' ~ p.prenom if p else '?' }}
             </span>
@@ -98,12 +117,18 @@
           {% if not s.actif %}
             <span class="badge badge-warn" style="margin-left:6px;font-size:10px;">désactivée</span>
           {% endif %}
-          <span style="margin-left:8px;font-size:11px;color:{{ col.color }};opacity:.6;">
+          <span class="c-txt" style="margin-left:8px;font-size:11px;color:{{ col.color }};opacity:.6;">
             {{ s.champs|selectattr('actif')|list|length }} champ(s)
             {% if s.fichiers %} · 📎 {{ s.fichiers|length }}{% endif %}
           </span>
         </div>
-        <a href="{{ url_for('admin_section_detail', section_id=s.id) }}"
+        <button type="button" class="cat-pick" data-section="{{ s.id }}" data-cat="{{ s.categorie or '' }}"
+                style="color:{{ cat_eff.color if cat_eff else 'var(--muted)' }};" title="Changer la catégorie">
+          {% if cat_eff %}<i class="ti {{ cat_eff.icon }}"></i><span class="lbl">{{ cat_eff.label }}</span>
+          {% else %}<span class="lbl">Sans catégorie</span>{% endif %}
+          <span class="chev">▾</span>
+        </button>
+        <a href="{{ url_for('admin_section_detail', section_id=s.id) }}" class="c-edit"
            style="font-size:11px;padding:3px 10px;border-radius:5px;
                   background:rgba(0,0,0,.08);color:{{ col.color }};
                   text-decoration:none;font-weight:500;border:none;"
@@ -116,13 +141,92 @@
 
 </div>
 
+{# ── Panneau d'édition / création d'une catégorie ── #}
+<div id="cat-pop" class="cat-pop" hidden>
+  <form id="cat-pop-form" method="POST">
+    <div class="cat-pop-head">
+      <span class="cat-chip" id="cat-pop-preview" style="cursor:default;"><i class="ti"></i><span class="t"></span></span>
+      <span class="text-muted" style="font-size:11px;">aperçu</span>
+    </div>
+    <div class="cat-pop-row"><label for="cat-pop-label">Nom</label>
+      <input type="text" id="cat-pop-label" name="label" required maxlength="100" placeholder="ex : Neurovisuel"></div>
+    <div class="cat-pop-row"><label for="cat-pop-bg">Fond</label>
+      <input type="color" id="cat-pop-bg" name="bg" class="cat-pop-sw">
+      <label for="cat-pop-color" style="width:auto;margin-left:10px;">Texte</label>
+      <input type="color" id="cat-pop-color" name="color" class="cat-pop-sw"></div>
+    <div class="cat-pop-row" style="align-items:flex-start;"><label>Icône</label>
+      <div style="flex:1;">
+        <div class="cat-pop-icons" id="cat-pop-icons"></div>
+        <input type="text" id="cat-pop-icon" name="icon" placeholder="ti-layout-grid" style="margin-top:6px;width:100%;font-size:11px;"
+               title="Nom d'une icône Tabler (tabler-icons.io)">
+      </div></div>
+    <div class="cat-pop-info text-muted" id="cat-pop-info"></div>
+    <div class="cat-pop-foot">
+      <button type="button" class="btn btn-secondary btn-sm" id="cat-pop-del" style="color:#C62828;border-color:#E8B4B4;">Supprimer</button>
+      <span style="display:flex;gap:6px;margin-left:auto;">
+        <button type="button" class="btn btn-secondary btn-sm" id="cat-pop-cancel">Annuler</button>
+        <button type="submit" class="btn btn-primary btn-sm" id="cat-pop-ok">Enregistrer</button>
+      </span>
+    </div>
+  </form>
+  <form id="cat-pop-del-form" method="POST" hidden></form>
+</div>
+
+{# ── Panneau d'information d'une catégorie intégrée ── #}
+<div id="cat-info" class="cat-pop" hidden style="width:260px;">
+  <div class="cat-pop-head"><span class="cat-chip" id="cat-info-chip" style="cursor:default;"></span></div>
+  <div style="font-size:12px;line-height:1.45;">Catégorie intégrée à l'appli : son nom et ses couleurs ne sont pas modifiables.</div>
+  <div class="cat-pop-info text-muted" id="cat-info-n" style="margin-top:8px;"></div>
+</div>
+
+{# ── Menu de choix de catégorie d'une section ── #}
+<div id="cat-menu" class="cat-menu" hidden></div>
+
+<style>
+  .cat-band { display:flex; flex-wrap:wrap; gap:6px; padding:10px 12px 12px; border-bottom:1px solid var(--border); align-items:center; }
+  .cat-band-title { width:100%; font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); margin-bottom:2px; }
+  .cat-chip { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:20px; font-size:12px; font-weight:500;
+              cursor:pointer; border:1px solid transparent; font-family:inherit; line-height:1.4; }
+  .cat-chip .n { font-size:10px; font-weight:600; background:rgba(255,255,255,.65); border-radius:10px; padding:0 6px; }
+  .cat-chip .lock { font-size:10px; opacity:.55; }
+  .cat-chip.sel { box-shadow:0 0 0 2px var(--surface), 0 0 0 4px currentColor; }
+  .cat-chip.none { background:var(--bg); color:var(--muted); border-color:var(--border); cursor:default; }
+  .cat-chip.add { background:none; border:1px dashed var(--border); color:var(--muted); }
+  .cat-chip:focus-visible, .cat-pick:focus-visible { outline:2px solid #1E63C4; outline-offset:2px; }
+  .cat-pick { display:inline-flex; align-items:center; gap:5px; padding:3px 8px 3px 9px; border-radius:14px; font-size:11px; font-weight:500;
+              background:rgba(255,255,255,.7); border:1px solid rgba(0,0,0,.08); cursor:pointer; white-space:nowrap; font-family:inherit; flex-shrink:0; }
+  .cat-pick .chev { font-size:9px; opacity:.6; }
+  .cat-pick:hover { background:#fff; }
+  .cat-pop { position:absolute; z-index:500; width:300px; background:var(--surface); border:1px solid var(--border); border-radius:10px;
+             box-shadow:0 10px 30px rgba(0,0,0,.18); padding:14px; font-size:12px; color:var(--text); }
+  .cat-pop-head { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+  .cat-pop-row { display:flex; gap:10px; align-items:center; margin-bottom:9px; }
+  .cat-pop-row > label { width:46px; color:var(--muted); font-size:11px; flex-shrink:0; }
+  .cat-pop-row input[type=text] { flex:1; font-size:12px; padding:4px 7px; }
+  .cat-pop-sw { width:34px; height:26px; padding:1px; border-radius:5px; cursor:pointer; }
+  .cat-pop-icons { display:flex; gap:4px; flex-wrap:wrap; }
+  .cat-pop-icons button { width:28px; height:28px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center;
+                          border:1px solid var(--border); background:var(--surface); font-size:15px; cursor:pointer; color:var(--text); padding:0; }
+  .cat-pop-icons button.on { border-color:var(--sel-c, #1E63C4); background:var(--sel-bg, #E8F1FB); color:var(--sel-c, #1E63C4); }
+  .cat-pop-info { font-size:11px; }
+  .cat-pop-foot { display:flex; align-items:center; gap:6px; margin-top:12px; padding-top:10px; border-top:1px solid var(--border); }
+  .cat-menu { position:fixed; z-index:600; width:220px; max-height:60vh; overflow:auto; background:var(--surface); border:1px solid var(--border);
+              border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.16); padding:4px; }
+  .cat-menu button { display:flex; align-items:center; gap:8px; width:100%; padding:6px 9px; border:none; border-radius:6px; background:none;
+                     font-size:12px; color:var(--text); cursor:pointer; text-align:left; font-family:inherit; }
+  .cat-menu button:hover, .cat-menu button:focus-visible { background:var(--bg); outline:none; }
+  .cat-menu button.on { font-weight:600; }
+  .cat-menu .dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+  .cat-menu hr { border:none; border-top:1px solid var(--border); margin:4px 0; }
+</style>
+
 <script>
-// Drag & drop pour réordonner
+// ── Drag & drop pour réordonner ──
 const list = document.getElementById('sections-list');
 let dragged = null;
-
 list.querySelectorAll('.section-row').forEach(row => {
   row.addEventListener('dragstart', e => {
+    if (e.target.closest && e.target.closest('.cat-pick, a')) { e.preventDefault(); return; }
     dragged = row;
     row.style.opacity = '.4';
     e.dataTransfer.effectAllowed = 'move';
@@ -135,22 +239,164 @@ list.querySelectorAll('.section-row').forEach(row => {
   });
   row.addEventListener('dragover', e => {
     e.preventDefault();
-    if (row !== dragged) {
+    if (dragged && row !== dragged) {
       const rect = row.getBoundingClientRect();
       const after = e.clientY > rect.top + rect.height / 2;
       list.insertBefore(dragged, after ? row.nextSibling : row);
     }
   });
 });
-
 function saveOrder() {
-  const ordre = Array.from(list.querySelectorAll('.section-row'))
-                     .map(r => parseInt(r.dataset.id));
+  const ordre = Array.from(list.querySelectorAll('.section-row')).map(r => parseInt(r.dataset.id));
   fetch('{{ url_for("admin_sections_reordonner") }}', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ordre})
   });
 }
+
+// ── Catégories ──
+(function () {
+  const CATS = {{ cats | tojson }};
+  const BY_KEY = Object.fromEntries(CATS.map(c => [c.key, c]));
+  const URL_CREER = "{{ url_for('admin_categorie_creer') }}";
+  const URL_MODIF = "{{ url_for('admin_categorie_modifier', cat_id=0) }}".replace(/\/0\/modifier$/, '/');
+  const URL_SUPPR = "{{ url_for('admin_categorie_supprimer', cat_id=0) }}".replace(/\/0\/supprimer$/, '/');
+  const URL_SECTION_CAT = "{{ url_for('admin_section_categorie', section_id=0) }}".replace(/\/0\/categorie$/, '/');
+  const ICONES = ['ti-layout-grid','ti-eye','ti-focus-2','ti-arrows-move','ti-3d-cube-sphere','ti-brain','ti-activity',
+                  'ti-notes','ti-clipboard-text','ti-prescription','ti-mail','ti-heart-rate-monitor','ti-vector-triangle',
+                  'ti-photo','ti-palette','ti-book','ti-baby-carriage','ti-zoom-in'];
+  const esc = s => { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
+
+  const pop = document.getElementById('cat-pop'), form = document.getElementById('cat-pop-form');
+  const fLabel = document.getElementById('cat-pop-label'), fBg = document.getElementById('cat-pop-bg'),
+        fColor = document.getElementById('cat-pop-color'), fIcon = document.getElementById('cat-pop-icon');
+  const preview = document.getElementById('cat-pop-preview'), iconsBox = document.getElementById('cat-pop-icons');
+  const info = document.getElementById('cat-info'), menu = document.getElementById('cat-menu');
+  let chipActif = null, pickActif = null;
+
+  function fermerTout() {
+    pop.hidden = true; info.hidden = true; menu.hidden = true; pickActif = null;
+    document.querySelectorAll('.cat-chip.sel').forEach(c => c.classList.remove('sel'));
+    chipActif = null;
+  }
+  function placer(el, ancre) {
+    const r = ancre.getBoundingClientRect(), w = el.offsetWidth;
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 16));
+    el.style.left = (left + window.scrollX) + 'px';
+    el.style.top  = (r.bottom + window.scrollY + 8) + 'px';
+  }
+  function majApercu() {
+    preview.style.background = fBg.value; preview.style.color = fColor.value;
+    preview.querySelector('i').className = 'ti ' + (fIcon.value || 'ti-layout-grid');
+    preview.querySelector('.t').textContent = fLabel.value || 'Nouvelle catégorie';
+    iconsBox.style.setProperty('--sel-c', fColor.value); iconsBox.style.setProperty('--sel-bg', fBg.value);
+    iconsBox.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.icon === fIcon.value));
+  }
+  iconsBox.innerHTML = ICONES.map(ic => `<button type="button" data-icon="${ic}" title="${ic}"><i class="ti ${ic}"></i></button>`).join('');
+  iconsBox.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { fIcon.value = b.dataset.icon; majApercu(); } });
+  [fLabel, fBg, fColor, fIcon].forEach(f => f.addEventListener('input', majApercu));
+
+  function ouvrirEdition(chip, cat) {
+    fermerTout();
+    chipActif = chip; chip && chip.classList.add('sel');
+    const nouveau = !cat;
+    form.action = nouveau ? URL_CREER : URL_MODIF + cat.id + '/modifier';
+    fLabel.value = nouveau ? '' : cat.label;
+    fBg.value    = nouveau ? '#EFE7FB' : cat.bg;
+    fColor.value = nouveau ? '#4A2C7A' : cat.color;
+    fIcon.value  = nouveau ? 'ti-layout-grid' : cat.icon;
+    document.getElementById('cat-pop-ok').textContent = nouveau ? 'Créer' : 'Enregistrer';
+    document.getElementById('cat-pop-del').hidden = nouveau;
+    document.getElementById('cat-pop-info').textContent = nouveau ? '' :
+      (cat.n ? `${cat.n} section${cat.n > 1 ? 's' : ''} dans cette catégorie` : 'Aucune section dans cette catégorie');
+    majApercu();
+    pop.hidden = false; placer(pop, chip); fLabel.focus(); fLabel.select();
+  }
+  document.getElementById('cat-pop-cancel').addEventListener('click', fermerTout);
+  document.getElementById('cat-pop-del').addEventListener('click', () => {
+    const cat = BY_KEY[chipActif && chipActif.dataset.key]; if (!cat) return;
+    const msg = cat.n ? `Supprimer la catégorie « ${cat.label} » ?\n\nSes ${cat.n} section(s) reviendront à leur catégorie par défaut (ou sans catégorie).`
+                      : `Supprimer la catégorie « ${cat.label} » ?`;
+    if (!confirm(msg)) return;
+    const f = document.getElementById('cat-pop-del-form'); f.action = URL_SUPPR + cat.id + '/supprimer'; f.submit();
+  });
+
+  document.querySelector('.cat-band').addEventListener('click', e => {
+    const chip = e.target.closest('.cat-chip'); if (!chip || chip.classList.contains('none')) return;
+    e.stopPropagation();
+    if (chip === chipActif) { fermerTout(); return; }
+    if (chip.dataset.new) return ouvrirEdition(chip, null);
+    const cat = BY_KEY[chip.dataset.key]; if (!cat) return;
+    if (!cat.builtin) return ouvrirEdition(chip, cat);
+    fermerTout(); chipActif = chip; chip.classList.add('sel');
+    const ic = document.getElementById('cat-info-chip');
+    ic.style.background = cat.bg; ic.style.color = cat.color; ic.innerHTML = `<i class="ti ${cat.icon}"></i>${esc(cat.label)}`;
+    document.getElementById('cat-info-n').textContent = `${cat.n} section${cat.n > 1 ? 's' : ''} dans cette catégorie`;
+    info.hidden = false; placer(info, chip);
+  });
+
+  // ── Choix de la catégorie d'une section ──
+  function ouvrirMenu(pick) {
+    fermerTout(); pickActif = pick;
+    const row = pick.closest('.section-row'), natif = row.dataset.natif, cur = pick.dataset.cat;
+    const defaut = natif && BY_KEY[natif] ? `Par défaut (${esc(BY_KEY[natif].label)})` : 'Sans catégorie';
+    menu.innerHTML = `<button type="button" data-key="" class="${cur === '' ? 'on' : ''}"><span class="dot" style="background:${natif && BY_KEY[natif] ? BY_KEY[natif].color : '#bbb'}"></span>${defaut}${cur === '' ? '<span style="margin-left:auto">✓</span>' : ''}</button><hr>`
+      + CATS.map(c => `<button type="button" data-key="${c.key}" class="${cur === c.key ? 'on' : ''}"><span class="dot" style="background:${c.color}"></span><i class="ti ${c.icon}" style="color:${c.color}"></i>${esc(c.label)}${cur === c.key ? '<span style="margin-left:auto">✓</span>' : ''}</button>`).join('');
+    menu.hidden = false;
+    placerMenu();
+    (menu.querySelector('button.on') || menu.querySelector('button')).focus({ preventScroll: true });
+  }
+  // Le menu suit son bouton au défilement ; il se ferme si le bouton sort de l'écran
+  function placerMenu() {
+    if (menu.hidden || !pickActif) return;
+    const r = pickActif.getBoundingClientRect(), h = menu.offsetHeight;
+    if (r.bottom < 0 || r.top > window.innerHeight) { fermerTout(); return; }
+    menu.style.left = Math.max(8, Math.min(r.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8)) + 'px';
+    menu.style.top = ((r.bottom + 4 + h > window.innerHeight && r.top - 4 - h > 0) ? r.top - 4 - h : r.bottom + 4) + 'px';
+  }
+  async function choisir(key) {
+    const pick = pickActif; menu.hidden = true; pickActif = null;
+    if (!pick || key === pick.dataset.cat) return;
+    const row = pick.closest('.section-row'), avant = row.dataset.eff;
+    const fd = new FormData(); fd.append('categorie', key);
+    try {
+      const r = await fetch(URL_SECTION_CAT + pick.dataset.section + '/categorie', { method: 'POST', body: fd });
+      const j = await r.json(); if (!r.ok || !j.ok) throw new Error(j.error || j.message || r.status);
+      pick.dataset.cat = key;
+      row.style.background = j.bg; row.style.borderColor = j.color + '22';
+      row.querySelectorAll('.c-txt, .c-edit').forEach(x => x.style.color = j.color);
+      row.querySelector('.c-icon').className = 'ti ' + j.icon + ' c-txt c-icon';
+      const cat = BY_KEY[j.effective];
+      pick.style.color = cat ? cat.color : 'var(--muted)';
+      pick.innerHTML = (cat ? `<i class="ti ${cat.icon}"></i><span class="lbl">${esc(cat.label)}</span>` : '<span class="lbl">Sans catégorie</span>') + '<span class="chev">▾</span>';
+      // compteurs du bandeau
+      const dec = document.querySelector(`[data-count="${avant}"]`), inc = document.querySelector(`[data-count="${j.effective}"]`);
+      if (dec) dec.textContent = Math.max(0, parseInt(dec.textContent) - 1);
+      if (inc) inc.textContent = parseInt(inc.textContent) + 1;
+      if (BY_KEY[avant]) BY_KEY[avant].n--; if (cat) cat.n++;
+      row.dataset.eff = j.effective;
+      pick.focus();
+    } catch (err) { alert('Impossible de changer la catégorie : ' + err.message); }
+  }
+  document.querySelectorAll('.section-row').forEach(row => {
+    const pick = row.querySelector('.cat-pick');
+    row.dataset.eff = (pick.dataset.cat && BY_KEY[pick.dataset.cat]) ? pick.dataset.cat : (row.dataset.natif || '');
+  });
+  list.addEventListener('click', e => {
+    const pick = e.target.closest('.cat-pick'); if (!pick) return;
+    e.stopPropagation(); (pick === pickActif && !menu.hidden) ? fermerTout() : ouvrirMenu(pick);
+  });
+  menu.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); choisir(b.dataset.key); } });
+  menu.addEventListener('keydown', e => {
+    const items = [...menu.querySelectorAll('button')], i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); items[Math.min(i + 1, items.length - 1)].focus(); }
+    if (e.key === 'ArrowUp')   { e.preventDefault(); items[Math.max(i - 1, 0)].focus(); }
+  });
+  document.addEventListener('click', e => { if (!pop.contains(e.target) && !info.contains(e.target) && !menu.contains(e.target)) fermerTout(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { const p = pickActif; fermerTout(); p && p.focus(); } });
+  window.addEventListener('resize', fermerTout);
+  window.addEventListener('scroll', placerMenu, true);
+})();
 </script>
 {% endblock %}
