@@ -54,6 +54,12 @@
     </div>
 
     <style>
+  /* Grand bouton « Générer » de la section Courrier */
+  .btn-generer-courrier { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; box-sizing:border-box;
+    min-height:52px; margin:4px 0 14px; border-radius:8px; background:var(--gbg); border:1.5px solid var(--gc); color:var(--gc);
+    font-size:15px; font-weight:600; text-decoration:none; cursor:pointer; transition:filter .12s, box-shadow .12s; }
+  .btn-generer-courrier:hover { filter:brightness(.95); box-shadow:0 2px 8px rgba(0,0,0,.12); }
+  .btn-generer-courrier:active { filter:brightness(.9); }
       #cab-badge:hover { filter:brightness(.92); }
       .cab-menu-item:hover { background:var(--bg, #f3f4f6); }
     </style>
@@ -1694,7 +1700,8 @@ function renderSection(type, label, idx, titre, obs, donnees) {
       <a href="#" tabindex="-1"
          onclick="event.stopPropagation(); sauverEtGenerer('${type}'); return false;"
          style="background:rgba(0,0,0,.1);border-radius:4px;color:${col.color};
-                font-size:10px;font-weight:500;padding:2px 7px;text-decoration:none;flex-shrink:0;"
+                font-size:${type === 'courrier' ? '12px' : '10px'};font-weight:500;
+                padding:${type === 'courrier' ? '4px 11px' : '2px 7px'};text-decoration:none;flex-shrink:0;"
          onmouseover="this.style.background='rgba(0,0,0,.2)'"
          onmouseout="this.style.background='rgba(0,0,0,.1)'">📄 Générer</a>` : ''}
       ${SECTIONS_DEF[type]?.fichiers?.length ? `
@@ -1751,6 +1758,14 @@ function renderSection(type, label, idx, titre, obs, donnees) {
     <div class="bilan-section-body open" id="sec-s${idx}">
 
       <input type="hidden" name="sections_types[]" value="${type}">
+
+      ${type === 'courrier' && CONSULTATION_ID ? `
+      <a href="#" tabindex="-1" class="btn-generer-courrier"
+         onclick="sauverEtGenerer('courrier'); return false;"
+         style="--gc:${col.color};--gbg:${col.bg};">
+        <span style="font-size:20px;" aria-hidden="true">📄</span>
+        <span>Générer le courrier dans Collabora</span>
+      </a>` : ''}
 
       ${(def.avec_observations !== false) && !['anam','conclusions'].includes(type) ? `
       <div class="obs-field" style="margin-bottom:14px;">
